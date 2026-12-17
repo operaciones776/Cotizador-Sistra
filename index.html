@@ -228,14 +228,29 @@ Supervisión en el lugar y control de calidad semanal.</textarea></label>
       <label class="f">Condiciones<textarea id="cond">Facturación mensual. Pago a 30 días.
 Insumos, maquinaria y EPP incluidos.
 Precio sujeto a ajuste según paritarias del convenio.</textarea></label>
-      <div class="row"><button class="btn primary" id="pdf" hidden>Descargar PDF</button><button class="btn" id="copy">Copiar texto para WhatsApp o mail</button></div>
-      <div class="err" id="pdf-note" hidden style="background:var(--warn-bg);color:var(--fg)"><strong>Desde este link no se puede descargar el PDF.</strong> claude.ai solo permite descargas a personas de la cuenta de Cuentas Claras. Para descargarlo, abrí el archivo <strong>Cotizador-Sistra.html</strong> en la computadora, o usá <strong>Copiar texto</strong> para mandar la propuesta por WhatsApp o mail.</div>
+      <div class="row"><button class="btn primary" id="pdf" hidden>Descargar PDF</button><button class="btn" id="img-btn">Ver propuesta como imagen</button><button class="btn" id="copy">Copiar texto para WhatsApp o mail</button><button class="btn" id="share-btn">Enviar a Cuentas Claras</button></div>
+      <div id="share-box" class="card" hidden style="background:var(--sunk)">
+        <strong>Enviar este presupuesto a Cuentas Claras</strong>
+        <p class="note" style="margin:0">Copiá este código y mandalo por WhatsApp o mail. Con él, Cuentas Claras abre el mismo presupuesto y descarga el PDF.</p>
+        <textarea id="share-code" readonly rows="3" style="font-family:var(--f-mono);font-size:12px"></textarea>
+        <div class="row"><button class="btn primary" id="share-copy">Copiar código</button></div>
+      </div>
+      <div id="img-box" hidden style="display:grid;gap:8px">
+        <p class="note" style="margin:0"><strong>Para guardarla:</strong> en la computadora, clic derecho sobre la imagen → <em>Guardar imagen como</em>. En el celular, mantené apretada la imagen.</p>
+        <img id="prop-img" alt="Propuesta de Sistra" style="width:100%;border:1px solid var(--line);border-radius:8px">
+      </div>
+      <div class="err" id="pdf-note" hidden style="background:var(--warn-bg);color:var(--fg)"><strong>Desde este link no se puede descargar el PDF.</strong> claude.ai solo permite descargas a personas de la cuenta de Cuentas Claras. Para descargarlo, abrí el archivo <strong>Cotizador-Sistra.html</strong> en la computadora, usá <strong>Ver propuesta como imagen</strong>, o tocá <strong>Enviar a Cuentas Claras</strong> para que te lo descarguen en PDF.</div>
     </section>
     <div class="doc" id="doc"></div>
   </div>
 
   <!-- GUARDADOS -->
   <div id="view-saved" hidden>
+    <section class="block" id="import-sec" style="max-width:780px;margin:0 auto 16px">
+      <h2>Abrir un presupuesto recibido</h2>
+      <label class="f">Pegá el código que te mandaron<textarea id="import-code" rows="3" style="font-family:var(--f-mono);font-size:12px" placeholder="SISTRA1:..."></textarea></label>
+      <div class="row"><button class="btn primary" id="import-btn">Abrir presupuesto</button></div>
+    </section>
     <div class="saved" id="saved-list" style="max-width:780px;margin:0 auto"></div>
     <p class="note" style="max-width:780px;margin:12px auto 0">Los presupuestos se guardan en este navegador. Desde otro equipo no se ven.</p>
   </div>
@@ -373,10 +388,12 @@ function drawDoc(){if(!R.precio)return;const f=new Date().toLocaleDateString('es
 let DL=null, dlState=window.claude?.use?'pending':'file';
 const setPdf=on=>{$('pdf').hidden=!on;$('pdf2').hidden=!on};
 setPdf(!!window.jspdf);
+// En el archivo suelto el PDF se descarga directo: se ocultan las alternativas pensadas para el link
+if(dlState==='file')['img-btn','share-btn','import-sec'].forEach(id=>{const e=$(id);if(e)e.hidden=true});
 if(window.claude?.use){claude.use('downloads').then(d=>{DL=d;dlState=d?'ok':'none'}).catch(()=>{dlState='none'})}
 const pdfNote=()=>{show('prop');$('pdf-note').hidden=false;$('pdf-note').scrollIntoView({block:'center'})};
-function buildPdf(){
-  const d=new window.jspdf.jsPDF({unit:'mm',format:'a4'}), W=210, M=18;
+function buildPdf(d){
+  d=d||new window.jspdf.jsPDF({unit:'mm',format:'a4'}); const W=210, M=18;
   const BR=[106,47,60], MINT=[226,245,236], MUT=[93,107,102], FG=[28,26,28];
   const fecha=new Date().toLocaleDateString('es-AR');
   d.setFillColor(...MINT); d.rect(0,0,W,38,'F'); d.setFillColor(...BR); d.rect(0,38,W,1.5,'F');
@@ -387,7 +404,7 @@ function buildPdf(){
   d.setFont('helvetica','normal'); d.setFontSize(10); d.setTextColor(...FG);
   d.text(fecha,W-M,23,{align:'right'}); d.text('Válida por '+$('validez').value+' días',W-M,28.5,{align:'right'});
   let y=52;
-  const room=h=>{if(y+h>282){d.addPage();y=20}};
+  const room=h=>{if(!d.noPages&&y+h>282){d.addPage();y=20}};
   const label=(t,x,yy)=>{d.setFont('helvetica','bold');d.setFontSize(8);d.setTextColor(...MUT);d.text(t.toUpperCase(),x,yy)};
   const body=(t,x,yy,w)=>{d.setFont('helvetica','normal');d.setFontSize(10.5);d.setTextColor(...FG);const l=d.splitTextToSize(String(t),w);d.text(l,x,yy);return l.length*4.4};
   const section=(t,txt)=>{const n=d.splitTextToSize(String(txt),W-2*M).length;room(8+n*4.4);label(t,M,y);y+=5.5;y+=body(txt,M,y,W-2*M)+6};
@@ -418,6 +435,53 @@ function downloadPdf(){
     if(e?.code==='rate_limited'){toast('Esperá un momento y probá de nuevo');return}
     pdfNote()})}
 $('pdf').onclick=downloadPdf; $('pdf2').onclick=downloadPdf;
+
+// Imagen de la propuesta: el mismo diseño del PDF dibujado en un canvas (sirve donde claude.ai no permite descargas)
+function canvasDoc(){
+  const k=1240/210, cv=document.createElement('canvas'); cv.width=1240; cv.height=1754*2;
+  const c=cv.getContext('2d'); let fs=10, bold=false, maxY=0;
+  const font=()=>{c.font=`${bold?700:400} ${fs*0.3528*k}px Montserrat, Arial, sans-serif`};
+  const rgb=a=>`rgb(${a.join(',')})`, mark=y=>{maxY=Math.max(maxY,y)};
+  c.fillStyle='#fff'; c.fillRect(0,0,cv.width,cv.height);
+  return {noPages:true, canvas:cv, usedH:()=>maxY,
+    setFillColor:(...a)=>{c.fillStyle=rgb(a)}, setDrawColor:(...a)=>{c.strokeStyle=rgb(a)}, setTextColor:(...a)=>{c.fillStyle=rgb(a)},
+    setLineWidth:w=>{c.lineWidth=w*k}, setFont:(f,st)=>{bold=st==='bold';font()}, setFontSize:n=>{fs=n;font()},
+    rect:(x,y,w,h)=>{c.fillRect(x*k,y*k,w*k,h*k);mark(y+h)},
+    roundedRect:(x,y,w,h,r)=>{c.beginPath();c.roundRect(x*k,y*k,w*k,h*k,r*k);c.fill();mark(y+h)},
+    line:(x1,y1,x2,y2)=>{c.beginPath();c.moveTo(x1*k,y1*k);c.lineTo(x2*k,y2*k);c.stroke()},
+    addImage:(src,t,x,y,w,h)=>{c.drawImage(document.querySelector('.logo'),x*k,y*k,w*k,h*k);mark(y+h)},
+    splitTextToSize:(t,w)=>{font();const out=[];String(t).split('\n').forEach(par=>{let line='';par.split(' ').forEach(wd=>{const tr=line?line+' '+wd:wd;if(line&&c.measureText(tr).width>w*k){out.push(line);line=wd}else line=tr});out.push(line)});return out},
+    text:(t,x,y,o)=>{font();const ls=Array.isArray(t)?t:[t], lh=fs*1.15*0.3528;c.textAlign=o?.align==='right'?'right':'left';ls.forEach((l,i)=>c.fillText(l,x*k,(y+i*lh)*k));mark(y+(ls.length-1)*lh)}
+  };
+}
+async function showImage(){
+  if(!R.precio){toast('Completá el presupuesto primero');return}
+  try{await document.fonts.ready}catch(e){}
+  const d=canvasDoc(); buildPdf(d);
+  const k=1240/210, h=Math.ceil((d.usedH()+16)*k), out=document.createElement('canvas');
+  out.width=1240; out.height=h; out.getContext('2d').drawImage(d.canvas,0,0);
+  $('prop-img').src=out.toDataURL('image/png'); $('img-box').hidden=false; $('img-box').scrollIntoView({block:'start'});
+}
+$('img-btn').onclick=showImage;
+
+// Código para mandar el presupuesto a otra persona y abrirlo allá
+// El código viaja por WhatsApp o mail: se genera sin + / = y se lee tolerando espacios, saltos de línea, texto alrededor y marcas de formato
+const enc=o=>'SISTRA1:'+btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+function dec(t){
+  const i=t.search(/SISTRA1\s*:/i); if(i<0)throw new Error('sin_codigo');
+  let b=t.slice(i).replace(/^SISTRA1\s*:/i,'').replace(/[^A-Za-z0-9+/_=-]/g,'').replace(/=+/g,'').replace(/-/g,'+').replace(/_/g,'/');
+  for(let cut=0;cut<=80&&cut<b.length;cut++){const c=b.slice(0,b.length-cut), pad=c+'='.repeat((4-c.length%4)%4);
+    try{const o=JSON.parse(decodeURIComponent(escape(atob(pad))));if(o&&o.v)return o}catch(e){}}
+  throw new Error('incompleto');
+}
+function snapshot(){const v={};FIELDS.forEach(f=>v[f]=$(f).value);return {v,dot:structuredClone(dot),ins:structuredClone(ins)}}
+function applySnap(p){FIELDS.forEach(f=>{if(p.v?.[f]!=null)$(f).value=p.v[f]});dot=fixDot(p.dot||[]);ins=p.ins||[];drawTables()}
+$('share-btn').onclick=()=>{$('share-code').value=enc(snapshot());$('share-box').hidden=false;$('share-code').select()};
+$('share-copy').onclick=()=>{const t=$('share-code').value;
+  navigator.clipboard.writeText(t).then(()=>toast('Código copiado. Pegalo en WhatsApp o mail')).catch(()=>{$('share-code').select();try{document.execCommand('copy');toast('Código copiado')}catch(e){toast('Seleccioná el código y copialo a mano')}})};
+$('import-btn').onclick=()=>{let p;try{p=dec($('import-code').value)}catch(e){toast(e.message==='sin_codigo'?'No encuentro el código. Tiene que empezar con SISTRA1:':'El código está incompleto. Pedí que lo copien de nuevo con el botón Copiar código');return}
+  applySnap(p);$('import-code').value='';show('calc');toast('Presupuesto abierto. Revisalo y descargá el PDF')};
+
 
 function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2200)}
 $('copy').onclick=()=>{const txt=propText();
